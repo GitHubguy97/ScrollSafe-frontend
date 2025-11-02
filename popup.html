@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>ScrollSafe</title>
+    <link rel="stylesheet" href="popup.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Header Section -->
+    <div class="header">
+        <div class="header-content">
+            <div class="app-logo">
+                <div class="logo-icon">🛡️</div>
+                <div class="app-info">
+                    <h1>ScrollSafe</h1>
+                    <p>AI Content Detection</p>
+                </div>
+            </div>
+            <div class="status-indicator">
+                <div class="status-dot active"></div>
+                <span>Active</span>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main Content -->
+    <div class="content">
+        <!-- Session Overview Card -->
+        <div class="overview-card">
+            <div class="card-header">
+                <h2>Session Overview</h2>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-icon checked">📊</div>
+                    <div class="stat-details">
+                        <div class="stat-number" id="stat-checked">0</div>
+                        <div class="stat-label">Videos Analyzed</div>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-icon ai">🤖</div>
+                    <div class="stat-details">
+                        <div class="stat-number" id="stat-ai">0</div>
+                        <div class="stat-label">AI Detected</div>
+                    </div>
+                </div>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-icon verified">✓</div>
+                    <div class="stat-details">
+                        <div class="stat-number" id="stat-verified">0</div>
+                        <div class="stat-label">Verified</div>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-icon suspicious">⚠</div>
+                    <div class="stat-details">
+                        <div class="stat-number" id="stat-suspicious">0</div>
+                        <div class="stat-label">Suspicious</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Badge Guide Card -->
+        <div class="guide-card">
+            <div class="card-header">
+                <h2>Badge Guide</h2>
+                <div class="help-icon">?</div>
+            </div>
+            <div class="guide-grid">
+                <div class="guide-item">
+                    <div class="guide-badge verified">
+                        <div class="badge-icon">✓</div>
+                    </div>
+                    <div class="guide-info">
+                        <div class="guide-title">Verified</div>
+                        <div class="guide-desc">Trusted content</div>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="guide-badge ai">
+                        <div class="badge-icon">🤖</div>
+                    </div>
+                    <div class="guide-info">
+                        <div class="guide-title">AI Generated</div>
+                        <div class="guide-desc">Synthetic content</div>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="guide-badge suspicious">
+                        <div class="badge-icon">⚠</div>
+                    </div>
+                    <div class="guide-info">
+                        <div class="guide-title">Suspicious</div>
+                        <div class="guide-desc">Unusual patterns</div>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="guide-badge unknown">
+                        <div class="badge-icon">?</div>
+                    </div>
+                    <div class="guide-info">
+                        <div class="guide-title">Unknown</div>
+                        <div class="guide-desc">No data available</div>
+                    </div>
+                </div>
+                <div class="guide-item">
+                    <div class="guide-badge unknown pulse">
+                        <div class="badge-icon">?</div>
+                    </div>
+                    <div class="guide-info">
+                        <div class="guide-title">Checking...</div>
+                        <div class="guide-desc">Analysis in progress</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Recent Activity Card -->
+        <div class="activity-card">
+            <div class="card-header">
+                <h2>Recent Activity</h2>
+            </div>
+            <div class="activity-list" id="video-list">
+                <div class="empty-state">
+                    <div class="empty-icon">📱</div>
+                    <div class="empty-title">No videos analyzed yet</div>
+                    <div class="empty-desc">Start browsing YouTube Shorts to see AI detection results</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Footer -->
+    <div class="footer">
+        <div class="footer-content">
+            <div class="version">v1.0.0</div>
+            <div class="footer-text">Built for authenticity</div>
+        </div>
+    </div>
+    
+    <script src="popup.js"></script>
+</body>
+</html>

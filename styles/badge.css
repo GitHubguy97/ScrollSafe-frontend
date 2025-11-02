@@ -1,0 +1,96 @@
+/* ScrollSafe Badge Styles */
+
+/* Base badge styling */
+.scrollsafe-badge {
+  position: absolute;
+  top: 90px;           /* Position above the like button */
+  right: 21px;         /* From the right edge of actions container */
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;  /* Circular badge */
+  border: 2px solid white;
+  cursor: pointer;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: bold;
+  color: white;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+/* Badge color variants */
+.scrollsafe-badge.grey {
+  background-color: #6b7280; /* Grey for unknown/checking */
+}
+
+.scrollsafe-badge.green {
+  background-color: #10b981; /* Green for verified/real */
+}
+
+.scrollsafe-badge.amber {
+  background-color: #f59e0b; /* Amber for suspicious */
+}
+
+.scrollsafe-badge.red {
+  background-color: #ef4444; /* Red for AI detected */
+}
+
+/* Hover effects */
+.scrollsafe-badge:hover {
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
+
+/* Tooltip styling */
+.scrollsafe-badge::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(0,0,0,0.9);
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s ease;
+  z-index: 1001;
+  margin-bottom: 5px;
+}
+
+.scrollsafe-badge::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: rgba(0,0,0,0.9);
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s ease;
+  margin-bottom: -5px;
+}
+
+.scrollsafe-badge:hover::after,
+.scrollsafe-badge:hover::before {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Pulsing animation for grey badge (checking state) */
+.scrollsafe-badge.grey.pulsing {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
