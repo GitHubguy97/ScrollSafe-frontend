@@ -24,7 +24,8 @@
       videoId,
       title,
       channel,
-      mount
+      mount,
+      url: window.location.href
     };
   }
 
@@ -40,6 +41,11 @@
   }
 
   function extractTitle(element) {
+    const primaryHost = element.querySelector('.ytShortsVideoTitleViewModelHostClickable');
+    if (primaryHost?.textContent?.trim()) {
+      return primaryHost.textContent.trim();
+    }
+
     const selectors = [
       'span.yt-core-attributed-string.yt-core-attributed-string--white-space-pre-wrap.yt-core-attributed-string--link-inherit-color[role="text"]',
       'h2#overlay-title yt-formatted-string',

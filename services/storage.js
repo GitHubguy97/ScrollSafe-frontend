@@ -10,6 +10,22 @@
     return new Promise((resolve) => chrome.storage.local.set(values, resolve));
   }
 
+  function normalizeVerdict(label) {
+    switch ((label || '').toLowerCase()) {
+      case 'real':
+        return 'verified';
+      case 'artificial':
+        return 'ai-detected';
+      case 'ai-detected':
+      case 'verified':
+      case 'suspicious':
+      case 'unknown':
+        return label.toLowerCase();
+      default:
+        return 'unknown';
+    }
+  }
+
   function defaultStats() {
     return {
       checked: 0,
@@ -36,7 +52,7 @@
     let stats = data[SESSION_KEY] || defaultStats();
     let history = Array.isArray(data[HISTORY_KEY]) ? data[HISTORY_KEY].slice() : [];
 
-    const verdict = result.result || 'unknown';
+    const verdict = normalizeVerdict(result.result);
 
     if (!force) {
       stats.checked += 1;
@@ -62,6 +78,14 @@
     };
 
     history.unshift(entry);
+    const seen = new Set();
+    history = history.filter((item) => {
+      if (seen.has(item.videoId)) {
+        return false;
+      }
+      seen.add(item.videoId);
+      return true;
+    });
     if (history.length > 5) {
       history = history.slice(0, 5);
     }
@@ -73,7 +97,8 @@
   }
 
   function increment(stats, result) {
-    switch (result) {
+    const verdict = normalizeVerdict(result);
+    switch (verdict) {
       case 'ai-detected':
         stats.aiDetected += 1;
         break;
@@ -90,7 +115,8 @@
   }
 
   function decrement(stats, result) {
-    switch (result) {
+    const verdict = normalizeVerdict(result);
+    switch (verdict) {
       case 'ai-detected':
         stats.aiDetected = Math.max(0, stats.aiDetected - 1);
         break;

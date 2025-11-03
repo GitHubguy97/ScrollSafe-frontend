@@ -1,7 +1,12 @@
 (() => {
   const CACHE_DEBOUNCE_MS = 2000;
+  const DEEP_SCAN_DURATION_MS = 12000;
+  const POLL_INTERVAL_MS = 2000;
+  const MAX_POLL_ATTEMPTS = 15;
 
   function createPipeline({ adapters }) {
+    const deepScanVerdicts = new Map();
+
     const badge = window.ScrollSafe.badge;
     const api = window.ScrollSafe.api;
     const storage = window.ScrollSafe.storage;
@@ -50,6 +55,10 @@
     }
 
     async function fetchHeuristicResult(videoId, badgeNode, title, channel) {
+      if (deepScanVerdicts.has(videoId)) {
+        console.log('[DeepScan] Skipping heuristics, verdict already available for', videoId);
+        return;
+      }
       const controller = new AbortController();
       state.pendingController = controller;
       try {
@@ -85,7 +94,7 @@
 
       const cacheResult = await api.checkCache(videoId);
       if (cacheResult) {
-        console.log('[ScrollSafe] DS cache hit:', cacheResult.result);
+        console.log('[DeepScan] Cache hit for', videoId, cacheResult);
         badge.showResult(badgeNode, cacheResult);
         await storage.cacheVideoResult(videoId, cacheResult);
         await persistResult(videoId, title, channel, cacheResult, { force: false });
@@ -100,6 +109,11 @@
         return;
       }
 
+      if (deepScanVerdicts.has(videoId)) {
+        console.log('[ScrollSafe] Deep scan verdict cached for', videoId);
+        return;
+      }
+
       handleCacheMiss(videoId, badgeNode, title, channel);
     }
 
@@ -108,27 +122,110 @@
       if (!videoId) return;
 
       if (state.activeDeepScans.has(videoId)) {
+        console.log('[DeepScan] Deep scan already running for', videoId);
         badge.showDeepScanBusy(badgeNode);
         return;
       }
 
+      if (state.analysisTimeout) {
+        clearTimeout(state.analysisTimeout);
+        state.analysisTimeout = null;
+      }
+      if (state.pendingController) {
+        try {
+          state.pendingController.abort();
+        } catch (_) {
+          // ignore abort errors
+        }
+        state.pendingController = null;
+      }
+
       state.activeDeepScans.add(videoId);
-      badge.showDeepScanProgress(badgeNode);
+      const progress = badge.startDeepScan(badgeNode, { durationMs: DEEP_SCAN_DURATION_MS });
 
       try {
-        const result = await api.deepScan(videoId);
+        const startResponse = await api.startDeepScan({
+          platform: candidate.platform || 'youtube',
+          video_id: videoId,
+          url: candidate.url || window.location.href,
+        });
+
+        const jobId = startResponse?.job_id || startResponse?.jobId;
+        console.log('[DeepScan] Job enqueued', videoId, 'jobId=', jobId, startResponse);
+        if (!jobId) {
+          throw new Error('Deep scan job did not return an id');
+        }
+
+        const result = await pollDeepScanJob(jobId, videoId, progress);
+        console.log('[DeepScan] Final result received for', videoId, result);
+        deepScanVerdicts.set(videoId, result);
+        if (progress?.progress < 0.95) {
+          progress?.bumpTo(0.95);
+        }
+        await progress?.complete();
         if (state.currentVideoId === videoId) {
           badge.showResult(badgeNode, result);
         }
         await storage.cacheVideoResult(videoId, result);
         await persistResult(videoId, title, channel, result, { force: true });
       } catch (error) {
-        console.error('[ScrollSafe] Deep scan failed for', videoId, error);
-        if (state.currentVideoId === videoId) {
-          badge.showDeepScanError(badgeNode);
+        if (error?.message === 'deep_scan_cancelled') {
+          progress?.cancel?.();
+        } else {
+          deepScanVerdicts.delete(videoId);
+          console.error('[DeepScan] Deep scan failed for', videoId, error);
+          const reason = error?.message === 'deep_scan_timeout'
+            ? 'Timed out'
+            : error?.message === 'deep_scan_failed'
+              ? 'Analysis failed'
+              : 'Deep scan failed';
+          progress?.fail(reason);
+          if (state.currentVideoId === videoId) {
+            const message =
+              error?.message === 'deep_scan_timeout'
+                ? 'Deep scan timed out – tap to retry'
+                : error?.message === 'deep_scan_failed'
+                  ? 'Deep scan failed – tap to retry'
+                  : (typeof error?.message === 'string' ? error.message : 'Tap to retry');
+            badge.showDeepScanError(badgeNode, message);
+          }
         }
       } finally {
         state.activeDeepScans.delete(videoId);
+      }
+    }
+
+    async function pollDeepScanJob(jobId, videoId, progress) {
+      let attempts = 0;
+      while (true) {
+        attempts += 1;
+        const response = await api.pollDeepScan(jobId);
+        console.log('[DeepScan] Poll', jobId, 'attempt', attempts, 'status', response?.status, response);
+
+        if (response?.status === 'done' && response.result) {
+          return response.result;
+        }
+
+        if (response?.status === 'failed') {
+          console.warn('[DeepScan] Job reported failure', jobId, response);
+          const failure = new Error('deep_scan_failed');
+          failure.details = response?.error;
+          throw failure;
+        }
+
+        if (progress?.progress < 0.8) {
+          progress?.bumpTo(progress.progress + 0.05);
+        }
+
+        await delay(POLL_INTERVAL_MS);
+
+        if (state.currentVideoId !== videoId) {
+          throw new Error('deep_scan_cancelled');
+        }
+
+        if (attempts >= MAX_POLL_ATTEMPTS) {
+          throw new Error('deep_scan_timeout');
+        }
       }
     }
 
@@ -153,7 +250,14 @@
             handleDeepScan(candidate);
           };
 
-          badge.showChecking(badgeNode);
+          const deepResult = deepScanVerdicts.get(candidate.videoId);
+          if (deepResult) {
+            console.log('[DeepScan] Reapplying cached verdict for', candidate.videoId, deepResult);
+            badge.showResult(badgeNode, deepResult);
+          } else {
+            badge.showChecking(badgeNode);
+          }
+
           runPipeline(candidate);
           return;
         } catch (error) {
@@ -165,6 +269,11 @@
     return { detect };
   }
 
+  function delay(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   window.ScrollSafe = window.ScrollSafe || {};
   window.ScrollSafe.createPipeline = createPipeline;
 })();
+
