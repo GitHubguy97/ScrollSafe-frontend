@@ -4,8 +4,12 @@
   const POLL_INTERVAL_MS = 2000;
   const MAX_POLL_ATTEMPTS = 15;
 
+  const DEFAULT_PLATFORM = 'youtube';
+
   function createPipeline({ adapters }) {
     const deepScanVerdicts = new Map();
+    const processedMounts = new WeakSet();
+    const mountObservers = new WeakMap();
 
     const badge = window.ScrollSafe.badge;
     const api = window.ScrollSafe.api;
@@ -43,18 +47,20 @@
       await storage.updateSessionHistory({ videoId, title, channel, result, force });
     }
 
-    async function handleCacheMiss(videoId, badgeNode, title, channel) {
+    async function handleCacheMiss(candidate) {
       state.analysisTimeout = setTimeout(async () => {
         state.analysisTimeout = null;
-        if (state.currentVideoId !== videoId) {
-          console.log('[ScrollSafe] User moved on, skipping API fetch for', videoId);
+        if (state.currentVideoId !== candidate.videoId) {
+          console.log('[ScrollSafe] User moved on, skipping API fetch for', candidate.videoId);
           return;
         }
-        await fetchHeuristicResult(videoId, badgeNode, title, channel);
+        await fetchHeuristicResult(candidate);
       }, CACHE_DEBOUNCE_MS);
     }
 
-    async function fetchHeuristicResult(videoId, badgeNode, title, channel) {
+    async function fetchHeuristicResult(candidate) {
+      const { platform = DEFAULT_PLATFORM, videoId, badgeNode, title, channel, metadata } = candidate;
+      if (!videoId) return;
       if (deepScanVerdicts.has(videoId)) {
         console.log('[DeepScan] Skipping heuristics, verdict already available for', videoId);
         return;
@@ -62,8 +68,12 @@
       const controller = new AbortController();
       state.pendingController = controller;
       try {
-        console.log('[ScrollSafe] Fetching heuristics for', videoId);
-        const result = await api.analyze(videoId, { signal: controller.signal });
+        console.log('[ScrollSafe] Fetching heuristics for', videoId, 'platform', platform);
+        const payload = { platform, video_id: videoId };
+        if (metadata) {
+          payload.metadata = metadata;
+        }
+        const result = await api.analyze(payload, { signal: controller.signal });
         if (!result) return;
         if (state.currentVideoId === videoId) {
           badge.showResult(badgeNode, result);
@@ -87,12 +97,12 @@
     }
 
     async function runPipeline(candidate) {
-      const { videoId, title, channel, badgeNode } = candidate;
+      const { platform = DEFAULT_PLATFORM, videoId, title, channel, badgeNode } = candidate;
 
       resetDebouncers();
       state.currentVideoId = videoId;
 
-      const cacheResult = await api.checkCache(videoId);
+      const cacheResult = await api.checkCache(videoId, platform);
       if (cacheResult) {
         console.log('[DeepScan] Cache hit for', videoId, cacheResult);
         badge.showResult(badgeNode, cacheResult);
@@ -114,7 +124,7 @@
         return;
       }
 
-      handleCacheMiss(videoId, badgeNode, title, channel);
+      handleCacheMiss(candidate);
     }
 
     async function handleDeepScan(candidate) {
@@ -229,6 +239,75 @@
       }
     }
 
+    function attachAndProcess(candidate) {
+      if (!candidate) return false;
+      const { mount, videoId, title, channel } = candidate;
+      if (!mount || !(mount instanceof Element)) return false;
+
+      if (processedMounts.has(mount)) {
+        const existingVideo = mount.dataset?.scrollsafeBadgeVideoId;
+        const existingBadge = mount.querySelector('.scrollsafe-badge');
+        if (existingBadge) {
+          if (existingVideo === videoId) {
+            return true;
+          }
+        } else {
+          console.debug('[ScrollSafe] Badge missing on known mount, reattaching');
+        }
+      }
+
+      const previousVideoId = mount.dataset?.scrollsafeBadgeVideoId ?? null;
+      const badgeNode = badge.attachBadge(mount);
+      if (!badgeNode) return false;
+
+      processedMounts.add(mount);
+      if (mount.dataset) {
+        mount.dataset.scrollsafeBadgeVideoId = videoId;
+      }
+
+      const videoChanged = previousVideoId !== null && previousVideoId !== videoId;
+      const shouldResetBadge = videoChanged || previousVideoId === null;
+      if (shouldResetBadge) {
+        badge.showChecking(badgeNode);
+      }
+
+      if (!mountObservers.has(mount)) {
+        const observer = new MutationObserver(() => {
+          const existing = mount.querySelector('.scrollsafe-badge');
+          if (!existing) {
+            console.debug('[ScrollSafe] Badge removed from mount, reattaching');
+            const reapplied = badge.attachBadge(mount);
+            if (reapplied) {
+              candidate.badgeNode = reapplied;
+              if (mount.dataset) {
+                mount.dataset.scrollsafeBadgeVideoId = videoId;
+              }
+            }
+          }
+        });
+        observer.observe(mount, { childList: true });
+        mountObservers.set(mount, observer);
+      }
+
+      candidate.badgeNode = badgeNode;
+      badgeNode.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        handleDeepScan(candidate);
+      };
+
+      const deepResult = deepScanVerdicts.get(videoId);
+      if (deepResult) {
+        console.log('[DeepScan] Reapplying cached verdict for', videoId, deepResult);
+        badge.showResult(badgeNode, deepResult);
+      } else if (!shouldResetBadge) {
+        badge.showChecking(badgeNode);
+      }
+
+      runPipeline(candidate);
+      return true;
+    }
+
     function detect() {
       const adaptersList = adapters || window.ScrollSafe.adapters || [];
       for (const adapter of adaptersList) {
@@ -236,35 +315,19 @@
           if (typeof adapter.match === 'function' && !adapter.match()) continue;
           const candidate = adapter.detectCandidate?.();
           if (!candidate) continue;
-
-          const { mount } = candidate;
-          if (!mount) continue;
-
-          const badgeNode = badge.attachBadge(mount);
-          if (!badgeNode) continue;
-
-          candidate.badgeNode = badgeNode;
-          badgeNode.onclick = (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            handleDeepScan(candidate);
-          };
-
-          const deepResult = deepScanVerdicts.get(candidate.videoId);
-          if (deepResult) {
-            console.log('[DeepScan] Reapplying cached verdict for', candidate.videoId, deepResult);
-            badge.showResult(badgeNode, deepResult);
-          } else {
-            badge.showChecking(badgeNode);
-          }
-
-          runPipeline(candidate);
-          return;
+          if (attachAndProcess(candidate)) return;
         } catch (error) {
           console.error('[ScrollSafe] Adapter error:', adapter?.id, error);
         }
       }
     }
+
+    window.addEventListener('scrollsafe:instagram-candidate', (event) => {
+      const candidate = event?.detail;
+      if (!candidate) return;
+      console.debug('[ScrollSafe][Instagram] candidate event received', candidate);
+      attachAndProcess(candidate);
+    });
 
     return { detect };
   }

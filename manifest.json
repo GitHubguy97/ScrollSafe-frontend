@@ -30,6 +30,7 @@
         "*://www.youtube.com/*",
         "*://m.youtube.com/*",
         "*://www.instagram.com/*",
+        "*://www.instagram.com/*",
         "*://www.tiktok.com/*"
       ],
       "js": [
@@ -44,7 +45,9 @@
         "core/pipeline.js",
         "core/main.js"
       ],
-      "css": ["styles/badge.css"],
+      "css": [
+        "styles/badge.css"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -62,7 +65,9 @@
         "ui/badge.js",
         "content/globals.js"
       ],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

@@ -14,9 +14,13 @@
     return res.json();
   }
 
-  async function checkCache(videoId) {
+  async function checkCache(videoId, platform) {
     try {
-      const res = await fetch(`${API_URL}/api/ds-cache/${encodeURIComponent(videoId)}`);
+      let url = `${API_URL}/api/ds-cache/${encodeURIComponent(videoId)}`;
+      if (platform) {
+        url += `?platform=${encodeURIComponent(platform)}`;
+      }
+      const res = await fetch(url);
       if (res.status === 404) {
         return null;
       }
@@ -30,8 +34,13 @@
     }
   }
 
-  async function analyze(videoId, { signal } = {}) {
-    return jsonFetch(`${API_URL}/api/analyze/${encodeURIComponent(videoId)}`, { signal });
+  async function analyze(payload, { signal } = {}) {
+    return jsonFetch(`${API_URL}/api/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
   }
 
   async function startDeepScan(payload) {
