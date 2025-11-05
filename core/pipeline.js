@@ -7,6 +7,19 @@
   const DEFAULT_PLATFORM = 'youtube';
 
   function createPipeline({ adapters }) {
+    // Verify dependencies exist
+    if (!window.ScrollSafe?.badge) {
+      throw new Error('[ScrollSafe][Pipeline] badge service not available');
+    }
+    if (!window.ScrollSafe?.api) {
+      throw new Error('[ScrollSafe][Pipeline] api service not available');
+    }
+    if (!window.ScrollSafe?.storage) {
+      throw new Error('[ScrollSafe][Pipeline] storage service not available');
+    }
+
+    console.log('[ScrollSafe][Pipeline] Dependencies verified, initializing pipeline');
+
     const deepScanVerdicts = new Map();
     const processedMounts = new WeakSet();
     const mountObservers = new WeakMap();
