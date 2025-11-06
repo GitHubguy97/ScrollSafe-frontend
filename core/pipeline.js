@@ -1,8 +1,8 @@
 (() => {
   const CACHE_DEBOUNCE_MS = 2000;
-  const DEEP_SCAN_DURATION_MS = 12000;
-  const POLL_INTERVAL_MS = 2000;
-  const MAX_POLL_ATTEMPTS = 15;
+  const DEEP_SCAN_DURATION_MS = 20000; // 20 seconds for progress animation to reach 95%
+  const POLL_INTERVAL_MS = 3000; // Poll every 3 seconds
+  const MAX_POLL_ATTEMPTS = 80; // 80 attempts × 3s = 240 seconds (4 minutes) for CPU inference
 
   const DEFAULT_PLATFORM = 'youtube';
 
@@ -335,10 +335,45 @@
       }
     }
 
+    // Instagram-specific session tracking for state isolation
+    const instagramSessionCache = new Map(); // videoId → location.href
+
     window.addEventListener('scrollsafe:instagram-candidate', (event) => {
       const candidate = event?.detail;
       if (!candidate) return;
       console.debug('[ScrollSafe][Instagram] candidate event received', candidate);
+
+      // Instagram SPA navigation handling: reset state when video changes
+      const { mount, videoId } = candidate;
+      if (mount && videoId) {
+        const prevVideoId = mount.dataset?.scrollsafeBadgeVideoId;
+        const currentUrl = location.href;
+        const cachedSession = instagramSessionCache.get(videoId);
+
+        // If this is a new video OR same video but different URL session
+        if (prevVideoId && prevVideoId !== videoId) {
+          console.log('[ScrollSafe][Instagram] Video changed from', prevVideoId, 'to', videoId);
+
+          // Cancel in-flight heuristics/deep scans for the previous video
+          resetDebouncers();
+
+          // Clear the badge UI to prevent result bleed-over
+          const existingBadge = mount.querySelector('.scrollsafe-badge');
+          if (existingBadge) {
+            badge.showChecking(existingBadge);
+          }
+        }
+
+        // Session isolation: Clear deep scan results if this video is from a different URL
+        if (cachedSession && cachedSession !== currentUrl) {
+          console.log('[ScrollSafe][Instagram] New session for video', videoId, '- clearing cached deep scan');
+          deepScanVerdicts.delete(videoId);
+        }
+
+        // Update session tracking
+        instagramSessionCache.set(videoId, currentUrl);
+      }
+
       attachAndProcess(candidate);
     });
 

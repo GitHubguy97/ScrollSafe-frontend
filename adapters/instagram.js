@@ -7,6 +7,7 @@
   const ACTION_CONTAINER_SELECTOR =
     'div.html-div.xdj266r.x14z9mp.xexx8yu.xyri2b.x18d9i69.x1c1uobl.x9f619.xjbqb8w.x78zum5.x15mokao.x1ga7v0g.x16uus16.xbiv7yw.x12nagc.x1uhb9sk.x1plvlek.xryxfnj.x1c4vz4f.x2lah0s.xdt5ytf.xqjyukv.x6s0dn4.x1oa3qoh.x13a6bvl.x1diwwjn.x1247r65';
   const REEL_PATH_REGEX = /^\/reels?\/[A-Za-z0-9_\-]+\/?$/i;
+  const OPV_PATH_REGEX = /^\/p\/[A-Za-z0-9_\-]+\/?$/i; // Open-Post View
   const URL_POLL_INTERVAL_MS = 400;
 
   let overlayHost = null;
@@ -25,15 +26,18 @@
 
   function shouldDisplayBadge(currentVideo, actionContainer) {
     if (!matchesEligiblePath()) return false;
+    // On eligible paths, prefer video presence over action container
+    if (currentVideo) return true;
+    // Fall back to action container only if no video
     const container = actionContainer || getActionContainer();
     if (!container) return false;
-    if (currentVideo) return true;
     const rect = container.getBoundingClientRect();
     return rect && rect.width > 0 && rect.height > 0;
   }
 
   function matchesEligiblePath() {
     if (REEL_PATH_REGEX.test(location.pathname)) return true;
+    if (OPV_PATH_REGEX.test(location.pathname)) return true;
     return false;
   }
 
@@ -48,10 +52,13 @@
     match = location.pathname.match(/\/reels\/([^/?#]+)/);
     if (match) return match[1];
 
+    match = location.pathname.match(/\/p\/([^/?#]+)/);
+    if (match) return match[1];
+
     const metaUrl = document.querySelector('meta[property="og:url"]')?.content;
     if (metaUrl) {
       const metaMatch =
-        metaUrl.match(/\/reels?\/([^/?#]+)/);
+        metaUrl.match(/\/(?:reels?|p)\/([^/?#]+)/);
       if (metaMatch) return metaMatch[1];
     }
     return null;
@@ -60,10 +67,10 @@
   function extractShortcodeFromArticle(root) {
     if (!root) return null;
     const anchor =
-      root.querySelector('a[href*="/reel/"], a[href*="/reels/"]');
+      root.querySelector('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]');
     const href = anchor?.getAttribute('href');
     if (!href) return null;
-    const match = href.match(/\/reels?\/([^/?#]+)/);
+    const match = href.match(/\/(?:reels?|p)\/([^/?#]+)/);
     return match ? match[1] : null;
   }
 
