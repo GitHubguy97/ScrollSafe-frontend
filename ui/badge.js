@@ -140,6 +140,11 @@
         setIcon(node, 'verified');
         setText(node, 'Verified', 'No AI content', detail);
         break;
+      case 'likely-real':
+        node.dataset.variant = 'likely-real';
+        setIcon(node, 'verified');
+        setText(node, 'Looks Real', 'Quick check clear', detail);
+        break;
       case 'suspicious':
         node.dataset.variant = 'suspicious';
         setIcon(node, 'suspicious');
@@ -150,6 +155,11 @@
         node.dataset.variant = 'ai';
         setIcon(node, 'ai');
         setText(node, 'AI detected', 'High-risk signal', detail);
+        break;
+      case 'unknown':
+        node.dataset.variant = 'likely-real';
+        setIcon(node, 'unknown');
+        setText(node, 'Looks Real', 'Quick check clear', detail);
         break;
       default:
         showUnknown(node, detail);

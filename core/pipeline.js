@@ -74,10 +74,7 @@
     async function fetchHeuristicResult(candidate) {
       const { platform = DEFAULT_PLATFORM, videoId, badgeNode, title, channel, metadata } = candidate;
       if (!videoId) return;
-      if (deepScanVerdicts.has(videoId)) {
-        console.log('[DeepScan] Skipping heuristics, verdict already available for', videoId);
-        return;
-      }
+      // Allow heuristics to run even if deep scan ran (deep scan results are temporary)
       const controller = new AbortController();
       state.pendingController = controller;
       try {
@@ -90,7 +87,14 @@
         if (!result) return;
         if (state.currentVideoId === videoId) {
           badge.showResult(badgeNode, result);
-          await storage.cacheVideoResult(videoId, result);
+          // Only cache authoritative results (Admin Override, Doomscroller), not heuristics
+          const isAuthoritative = result.source && result.source !== 'Backend API';
+          if (isAuthoritative) {
+            console.log('[ScrollSafe] Caching authoritative result from', result.source);
+            await storage.cacheVideoResult(videoId, result);
+          } else {
+            console.log('[ScrollSafe] Heuristics result not cached (temporary)');
+          }
           await persistResult(videoId, title, channel, result, { force: false });
         } else {
           console.log('[ScrollSafe] Result ready but user moved on', videoId);
@@ -121,6 +125,13 @@
         badge.showResult(badgeNode, cacheResult);
         await storage.cacheVideoResult(videoId, cacheResult);
         await persistResult(videoId, title, channel, cacheResult, { force: false });
+
+        // Clear deep scan cache if this is an authoritative result
+        if (cacheResult.source && cacheResult.source !== 'Backend API') {
+          console.log('[Pipeline] Clearing deep scan cache - authoritative result takes priority');
+          deepScanVerdicts.delete(videoId);
+        }
+
         return;
       }
 
@@ -132,10 +143,8 @@
         return;
       }
 
-      if (deepScanVerdicts.has(videoId)) {
-        console.log('[ScrollSafe] Deep scan verdict cached for', videoId);
-        return;
-      }
+      // Allow deep scan to run even if verdict exists (user can re-scan)
+      // Deep scan verdict check removed to enable re-analysis
 
       handleCacheMiss(candidate);
     }
@@ -179,18 +188,37 @@
           throw new Error('Deep scan job did not return an id');
         }
 
-        const result = await pollDeepScanJob(jobId, videoId, progress);
-        console.log('[DeepScan] Final result received for', videoId, result);
-        deepScanVerdicts.set(videoId, result);
+        const deepScanResult = await pollDeepScanJob(jobId, videoId, progress);
+        console.log('[DeepScan] Final result received for', videoId, deepScanResult);
+
+        // Check if admin label or authoritative result exists - it takes priority
+        const authoritativeResult = await api.checkCache(videoId, candidate.platform || DEFAULT_PLATFORM);
+        const finalResult = authoritativeResult || deepScanResult;
+
+        if (authoritativeResult) {
+          console.log('[DeepScan] Admin label found, using authoritative result instead of deep scan');
+          // Clear any existing deep scan cache - don't store admin labels in deep scan Map
+          deepScanVerdicts.delete(videoId);
+        } else {
+          console.log('[DeepScan] No admin label, using deep scan result');
+          // Only store temporary deep scan results, never admin labels
+          deepScanVerdicts.set(videoId, deepScanResult);
+        }
         if (progress?.progress < 0.95) {
           progress?.bumpTo(0.95);
         }
         await progress?.complete();
         if (state.currentVideoId === videoId) {
-          badge.showResult(badgeNode, result);
+          badge.showResult(badgeNode, finalResult);
         }
-        await storage.cacheVideoResult(videoId, result);
-        await persistResult(videoId, title, channel, result, { force: true });
+
+        // Only cache authoritative results
+        if (authoritativeResult) {
+          await storage.cacheVideoResult(videoId, finalResult);
+        } else {
+          console.log('[DeepScan] Deep scan result not cached (temporary)');
+        }
+        await persistResult(videoId, title, channel, finalResult, { force: true });
       } catch (error) {
         if (error?.message === 'deep_scan_cancelled') {
           progress?.cancel?.();
@@ -254,7 +282,7 @@
 
     function attachAndProcess(candidate) {
       if (!candidate) return false;
-      const { mount, videoId, title, channel } = candidate;
+      const { mount, videoId, title, channel, platform } = candidate;
       if (!mount || !(mount instanceof Element)) return false;
 
       if (processedMounts.has(mount)) {
@@ -262,6 +290,12 @@
         const existingBadge = mount.querySelector('.scrollsafe-badge');
         if (existingBadge) {
           if (existingVideo === videoId) {
+            // For Instagram, always re-run pipeline to check admin labels
+            // even if we've seen this video before (important for demo accuracy)
+            if (platform === 'instagram') {
+              console.log('[ScrollSafe][Instagram] Re-checking admin labels for', videoId);
+              runPipeline(candidate);
+            }
             return true;
           }
         } else {
@@ -309,10 +343,25 @@
         handleDeepScan(candidate);
       };
 
+      // Check for deep scan cached result, but don't show it yet
       const deepResult = deepScanVerdicts.get(videoId);
+
+      // If we have a deep scan result, check if there's a newer authoritative result first
       if (deepResult) {
-        console.log('[DeepScan] Reapplying cached verdict for', videoId, deepResult);
-        badge.showResult(badgeNode, deepResult);
+        (async () => {
+          const authoritativeCheck = await api.checkCache(videoId, platform || DEFAULT_PLATFORM);
+
+          // Check if authoritative result exists (any backend cache result takes priority)
+          if (authoritativeCheck) {
+            console.log('[Pipeline] Backend cache found - clearing deep scan cache and using authoritative result');
+            deepScanVerdicts.delete(videoId);
+            badge.showResult(badgeNode, authoritativeCheck);
+          } else {
+            // No backend cache - safe to show temporary deep scan result
+            console.log('[DeepScan] No backend cache - reapplying cached deep scan verdict for', videoId);
+            badge.showResult(badgeNode, deepResult);
+          }
+        })();
       } else if (!shouldResetBadge) {
         badge.showChecking(badgeNode);
       }

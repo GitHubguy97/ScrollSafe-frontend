@@ -28,7 +28,17 @@
     if (!matchesEligiblePath()) return false;
     // On eligible paths, prefer video presence over action container
     if (currentVideo) return true;
-    // Fall back to action container only if no video
+
+    // For OPV posts (/p/{id}), be lenient - check if we can extract videoId from URL
+    if (OPV_PATH_REGEX.test(location.pathname)) {
+      const videoId = extractShortcodeFromPath();
+      if (videoId) {
+        console.debug('[ScrollSafe][Instagram] OPV path detected with videoId, showing badge');
+        return true;  // Show badge for OPV if we can extract videoId from URL
+      }
+    }
+
+    // Fall back to action container only if no video (for Reels)
     const container = actionContainer || getActionContainer();
     if (!container) return false;
     const rect = container.getBoundingClientRect();
@@ -222,7 +232,14 @@
     const mount = ensureOverlayMount();
     if (!mount) return null;
 
-    const target = resolvePrimaryTarget(video, actionContainer);
+    let target = resolvePrimaryTarget(video, actionContainer);
+
+    // For OPV posts, if no target found, try to use article or main as fallback
+    if (!target && OPV_PATH_REGEX.test(location.pathname)) {
+      target = document.querySelector('article') || document.querySelector('main');
+      console.debug('[ScrollSafe][Instagram] OPV fallback target:', target ? 'found' : 'not found');
+    }
+
     if (!target) {
       clearOverlayContents();
       return null;

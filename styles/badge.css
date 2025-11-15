@@ -128,6 +128,11 @@
   --badge-fg: var(--scrollsafe-success-500);
 }
 
+.scrollsafe-badge[data-variant="likely-real"] {
+  --badge-bg: var(--scrollsafe-neutral-100);
+  --badge-fg: var(--scrollsafe-neutral-500);
+}
+
 .scrollsafe-badge[data-variant="ai"] {
   --badge-bg: var(--scrollsafe-ai-100);
   --badge-fg: var(--scrollsafe-ai-500);

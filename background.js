@@ -3,9 +3,10 @@
 
 console.log('🔄 ScrollSafe: Background service worker loaded');
 
-const API_URL = 'http://127.0.0.1:8000';
+// const API_URL = 'http://127.0.0.1:8000';
+const API_URL = 'https://api.scroll-safe.com'
 
-// API Proxy: Handles fetch requests from content scripts
+// API Proxy: Handles fetch requests from content scriptsS
 // This is necessary because content scripts are subject to Private Network Access (PNA)
 // restrictions and cannot directly fetch from localhost
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
